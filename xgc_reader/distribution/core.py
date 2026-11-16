@@ -38,6 +38,11 @@ class VelocityGrid:
 
     def __init__(self, nvperp: int, nvpara: int,
                  vperp_max: float, vpara_max: float):
+        # adios2 2.12 returns scalars read from a file as 0-d/1-element arrays
+        nvperp = int(np.asarray(nvperp).item())
+        nvpara = int(np.asarray(nvpara).item())
+        vperp_max = float(np.asarray(vperp_max).item())
+        vpara_max = float(np.asarray(vpara_max).item())
         self.nvperp = nvperp
         self.nvpara = nvpara
         self.nvpdata = nvpara*2 +1
