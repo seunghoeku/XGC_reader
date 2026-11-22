@@ -210,10 +210,11 @@ class XGCDistribution:
             temp_ev = fr.read("temperature")
             flow = fr.read("flow")
             fg_temp_ev = fr.read("fg_temp_ev")
-            mass = fr.read("mass")
-            charge = fr.read("charge")
+            # Older files store these as 1-element arrays, newer ones as single values.
+            mass = float(np.ravel(fr.read("mass"))[0])
+            charge = float(np.ravel(fr.read("charge"))[0])
             vgrid = VelocityGrid(fr.read("nvperp"), fr.read("nvpara"), fr.read("vperp_max"), fr.read("vpara_max"))
-            nnodes = fr.read("nnodes")
+            nnodes = int(np.ravel(fr.read("nnodes"))[0])
             try:
                 has_boltzmann=fr.read("has_boltzmann")
             except:
@@ -398,14 +399,18 @@ class XGCDistribution:
             adios2_write_array(fw, "temperature", self.temp_ev)
             adios2_write_array(fw, "flow", self.flow)
             adios2_write_array(fw, "fg_temp_ev", self.fg_temp_ev)
-            fw.write("mass", np.array([self.mass]))
-            fw.write("charge", np.array([self.charge]))
+            # Header scalars are ADIOS2 single values (0-d arrays): XGC's C++ reader
+            # (Species::read_initial_distribution) reads nvperp, nvpara, nnodes, mass,
+            # vpara_max and vperp_max with a single-valued Get(), which throws
+            # "Single-valued Get() used on array variable" on 1-element arrays.
+            fw.write("mass", _single_value(self.mass, np.float64))
+            fw.write("charge", _single_value(self.charge, np.float64))
 
-            fw.write("nvpara", np.array([self.vgrid.nvpara], dtype=np.int32))
-            fw.write("nvperp", np.array([self.vgrid.nvperp], dtype=np.int32))
-            fw.write("vpara_max", np.array([self.vgrid.vpara_max], dtype=np.float64))
-            fw.write("vperp_max", np.array([self.vgrid.vperp_max], dtype=np.float64))
-            fw.write("nnodes", np.array([self.nnodes], dtype=np.int32))
+            fw.write("nvpara", _single_value(self.vgrid.nvpara, np.int32))
+            fw.write("nvperp", _single_value(self.vgrid.nvperp, np.int32))
+            fw.write("vpara_max", _single_value(self.vgrid.vpara_max, np.float64))
+            fw.write("vperp_max", _single_value(self.vgrid.vperp_max, np.float64))
+            fw.write("nnodes", _single_value(self.nnodes, np.int32))
             if(self.has_boltzmann):
                 adios2_write_array(fw, "density_with_boltzmann", self.density_with_boltzmann) # This needs only for electron
             if hasattr(self, "dpot"):
@@ -618,6 +623,11 @@ def flux_surface_average(var, xr):
 
         
 # write an array to an adios2 file - upto 4D array.        
+def _single_value(value, dtype):
+    """Return value as a 0-d array of dtype, which adios2.Stream.write stores as a single value."""
+    return np.array(np.ravel(np.asarray(value))[0], dtype=dtype)
+
+
 def adios2_write_array(file, name, data):
     if (data.ndim == 1):
         start=[0]
